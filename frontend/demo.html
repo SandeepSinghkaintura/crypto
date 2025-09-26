@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Crypto Alerts Dashboard</title>
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f9f9f9;
+      }
+      input,
+      select,
+      button {
+        padding: 8px;
+        margin: 5px;
+        font-size: 14px;
+      }
+      #alerts {
+        margin-top: 20px;
+      }
+      .alert {
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+        margin-bottom: 10px;
+        background: #fff;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      .alert strong {
+        color: #333;
+      }
+      .alert-time {
+        font-size: 12px;
+        color: #666;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>📈 Crypto Alerts Dashboard</h1>
+
+    <div>
+      <label>Coin:</label>
+      <select id="coinSelect">
+        <option value="bitcoin">Bitcoin</option>
+        <option value="ethereum">Ethereum</option>
+        <option value="dogecoin">Dogecoin</option>
+      </select>
+
+      <label>Currency:</label>
+      <select id="vsSelect">
+        <option value="usd">USD</option>
+        <option value="eur">EUR</option>
+      </select>
+
+      <button id="subscribeBtn">Subscribe</button>
+    </div>
+
+    <div id="latestPrice" style="margin-top: 20px; font-size: 18px">
+      <!-- Live price updates will appear here -->
+    </div>
+
+    <div style="margin-top: 30px">
+      <h3>Create Alert</h3>
+      <label>Type:</label>
+      <select id="alertType">
+        <option value="above">Above</option>
+        <option value="below">Below</option>
+      </select>
+
+      <label>Value:</label>
+      <input type="number" id="alertValue" placeholder="Enter value" />
+
+      <button id="createAlertBtn">Create Alert</button>
+    </div>
+
+    <h2>🚨 Real-Time Alerts</h2>
+    <div id="alerts"></div>
+
+    <script>
+      const socket = io("http://localhost:3000");
+
+      let coinId = "bitcoin";
+      let vs = "usd";
+      const userId = "user-123"; // Demo user
+
+      const alertsDiv = document.getElementById("alerts");
+
+      socket.on("connect", () => {
+        console.log("Connected:", socket.id);
+
+        // Automatically subscribe to price updates
+        subscribeToPrice();
+        socket.emit("subscribe", { userId }); // Subscribe to alert triggers
+      });
+
+      function subscribeToPrice() {
+        coinId = document.getElementById("coinSelect").value;
+        vs = document.getElementById("vsSelect").value;
+        socket.emit("subscribe", { coinId, vs, userId });
+        console.log(`Subscribed to price updates: ${coinId} / ${vs}`);
+      }
+
+      document.getElementById("subscribeBtn").onclick = () => {
+        subscribeToPrice();
+      };
+
+      // Listen for live price updates
+      socket.on("price:update", (data) => {
+        console.log("PRICE UPDATE:", data);
+        const priceDiv = document.getElementById("latestPrice");
+        if (data.coinId == "bitcoin") {
+          priceDiv.innerHTML = `<strong>${data.coinId.toUpperCase()}</strong>: ${
+            data.price
+          } ${data.vs.toUpperCase()}`;
+        }
+      });
+
+      // Listen for triggered alerts
+      socket.on("alert:trigger", (data) => {
+        console.log("ALERT RECEIVED:", data);
+        const div = document.createElement("div");
+        div.className = "alert";
+        div.innerHTML = `
+          <strong>${data.coinId.toUpperCase()}</strong> - ${data.rule.type} ${
+          data.rule.value
+        } ${data.vs.toUpperCase()}<br>
+          Current Price: ${data.current} ${data.vs.toUpperCase()}<br>
+          <span class="alert-time">${new Date().toLocaleTimeString()}</span>
+        `;
+        alertsDiv.prepend(div);
+      });
+
+      // Create new alert manually
+      document.getElementById("createAlertBtn").onclick = async () => {
+        const type = document.getElementById("alertType").value;
+        const value = parseFloat(document.getElementById("alertValue").value);
+
+        if (!value) {
+          alert("Please enter a value");
+          return;
+        }
+
+        const payload = {
+          coinId,
+          vs,
+          type,
+          value,
+          userId,
+          active: true,
+          singleUse: true,
+        };
+
+        const res = await fetch("http://localhost:3000/api/alerts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          alert("✅ Alert created!");
+        } else {
+          alert("❌ Failed to create alert");
+        }
+      };
+    </script>
+  </body>
+</html>
